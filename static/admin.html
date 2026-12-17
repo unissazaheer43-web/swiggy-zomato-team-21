@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZestDrop Admin — Order Management, Datasets &amp; ML Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Admin Top Navigation -->
+  <header class="navbar admin-navbar">
+    <div class="nav-inner">
+      <div class="brand" onclick="switchAdminView('orders')">
+        <div class="brand-logo admin-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+            <rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">ZestDrop <span class="admin-badge-tag">ADMIN</span></span>
+          <span class="brand-sub">Order Dispatch • Cleaned Datasets • ML Operations</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Admin sections">
+        <button class="nav-tab active" data-view="orders" onclick="switchAdminView('orders')">
+          <span>Order Information</span>
+          <span id="admin-orders-badge" class="pill-count">0</span>
+        </button>
+        <button class="nav-tab" data-view="datasets" onclick="switchAdminView('datasets')">
+          <span>Cleaned Dataset Hub</span>
+        </button>
+        <button class="nav-tab" data-view="mlstudio" onclick="switchAdminView('mlstudio')">
+          <span>ML ETA Studio</span>
+        </button>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="dataset-pill" onclick="openUploadModal()" title="Upload or manage sample dataset">
+          <span class="dot-live"></span>
+          <span id="admin-dataset-label">sample_data.csv • Cleaned</span>
+        </button>
+        <a class="btn-secondary" href="/">← Customer Website</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <!-- ==================== ADMIN VIEW 1: ORDER INFORMATION & DISPATCH ==================== -->
+    <section id="view-orders" class="view active">
+      <div class="section-head">
+        <div>
+          <h2>Live Customer Orders &amp; Dispatch Information</h2>
+          <p class="muted">Inspect every customer order placed on ZestDrop, view delivery telemetry &amp; coordinates, and update fulfillment stages.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" onclick="refreshAdminData()">↻ Refresh Orders</button>
+          <a class="btn-primary" href="/api/orders/export">Export Orders CSV</a>
+        </div>
+      </div>
+
+      <div id="admin-order-kpis" class="kpi-grid-4"></div>
+
+      <div class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h3>All Customer Orders</h3>
+            <p class="muted small">Click any order row to inspect full item list, coordinates, and ML prediction metadata.</p>
+          </div>
+          <div class="table-filters">
+            <input id="admin-order-search" type="text" placeholder="Search order ID, customer, restaurant..." oninput="renderAdminOrders()" />
+            <select id="admin-order-stage-filter" onchange="renderAdminOrders()">
+              <option value="All">All Stages</option>
+              <option value="Order Confirmed">Order Confirmed</option>
+              <option value="Kitchen Preparing">Kitchen Preparing</option>
+              <option value="Rider Assigned">Rider Assigned</option>
+              <option value="Out for Delivery">Out for Delivery</option>
+              <option value="Delivered">Delivered</option>
+            </select>
+          </div>
+        </div>
+        <div id="admin-orders-table" class="table-scroll"></div>
+      </div>
+
+      <div id="admin-order-detail" class="panel-card"></div>
+    </section>
+
+    <!-- ==================== ADMIN VIEW 2: CLEANED DATASET HUB ==================== -->
+    <section id="view-datasets" class="view">
+      <div class="section-head">
+        <div>
+          <h2>Dataset Access &amp; Cleaning Workbench</h2>
+          <p class="muted">Upload your sample CSV, audit cleaning fixes, and inspect every component present in the cleaned dataset.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn-secondary" onclick="openUploadModal()">Upload CSV</button>
+          <a class="btn-secondary" href="/api/download/sample">Download Sample CSV</a>
+          <a class="btn-primary" href="/api/download/cleaned">Download Cleaned CSV</a>
+        </div>
+      </div>
+
+      <div id="cleaning-audit-strip" class="kpi-grid-6"></div>
+
+      <div class="two-col-grid">
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Data Cleaning Pipeline Controls</h3>
+            <span class="badge-green" id="clean-status-badge">Auto-Cleaned</span>
+          </div>
+          <div class="cleaning-controls">
+            <label class="check-row">
+              <input type="checkbox" id="clean-dups" checked />
+              <span>Remove exact duplicate rows</span>
+            </label>
+            <label class="check-row">
+              <input type="checkbox" id="clean-cat" checked />
+              <span>Impute missing categoricals with mode (or Unknown)</span>
+            </label>
+            <div class="control-row">
+              <label>
+                <span>Numeric missing imputation</span>
+                <select id="clean-num-impute">
+                  <option value="median" selected>Median (Recommended)</option>
+                  <option value="mean">Mean</option>
+                  <option value="none">Leave unchanged</option>
+                </select>
+              </label>
+              <label>
+                <span>IQR outlier handling</span>
+                <select id="clean-outliers">
+                  <option value="winsorize" selected>Cap at IQR fences (Winsorize)</option>
+                  <option value="remove">Remove IQR outliers</option>
+                  <option value="keep">Keep all (Flag only)</option>
+                </select>
+              </label>
+            </div>
+            <div class="control-actions">
+              <button class="btn-primary" onclick="applyCleaning()">Apply Cleaning &amp; Retrain ML</button>
+              <button class="btn-secondary" onclick="resetSampleDataset()">Reset to Sample Dataset</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>IQR Outlier Audit (Numeric Components)</h3>
+            <span class="muted small">1.5 × IQR rule</span>
+          </div>
+          <div class="table-scroll" id="iqr-audit-table"></div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h3>All Components Present in Cleaned Dataset</h3>
+            <p class="muted small">Every standardized &amp; derived column with 0 missing values. Click any component card to inspect its live distribution.</p>
+          </div>
+          <span id="component-count-badge" class="badge-blue">0 columns</span>
+        </div>
+        <div id="components-grid" class="components-grid"></div>
+        <div id="selected-component-chart" class="component-detail-chart"></div>
+      </div>
+
+      <div class="charts-grid-2">
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Delivery Duration Distribution (<code>delivery_duration_min</code>)</h3>
+            <span class="muted small">Cleaned ETA Histogram</span>
+          </div>
+          <div id="chart-eta-hist" class="chart-box"></div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Distance vs Delivery Duration (<code>distance_km</code>)</h3>
+            <span class="muted small">Colored by Traffic</span>
+          </div>
+          <div id="chart-dist-scatter" class="chart-box"></div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Hourly Orders &amp; Avg ETA (<code>order_time</code> → <code>order_hour</code>)</h3>
+            <span class="muted small">Peak vs Off-Peak</span>
+          </div>
+          <div id="chart-hourly" class="chart-box"></div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Traffic &amp; Weather Delay Impact</h3>
+            <span class="muted small">Avg ETA by Condition</span>
+          </div>
+          <div id="chart-conditions" class="chart-box"></div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Rider Availability vs Avg ETA (<code>rider_availability</code>)</h3>
+            <span class="muted small">Supply-Demand Curve</span>
+          </div>
+          <div id="chart-riders" class="chart-box"></div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Order Type &amp; Prep Time Impact (<code>order_type</code>, <code>restaurant_prep_time_min</code>)</h3>
+            <span class="muted small">Regular vs Express + Cost</span>
+          </div>
+          <div id="chart-order-type" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-head">
+          <h3>Cleaned Numeric Feature Correlation Matrix</h3>
+          <span class="muted small">Pearson correlation across all numeric dataset components</span>
+        </div>
+        <div id="chart-correlation" class="correlation-wrap"></div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-head">
+          <div>
+            <h3>Cleaned Records Explorer</h3>
+            <p class="muted small">Search and filter every cleaned row across all dataset components.</p>
+          </div>
+          <div class="table-filters">
+            <input id="rec-search" type="text" placeholder="Search order_id or value..." oninput="loadRecords(1)" />
+            <select id="rec-traffic" onchange="loadRecords(1)"><option value="All">All Traffic</option></select>
+            <select id="rec-weather" onchange="loadRecords(1)"><option value="All">All Weather</option></select>
+            <select id="rec-order-type" onchange="loadRecords(1)"><option value="All">All Types</option></select>
+            <select id="rec-peak" onchange="loadRecords(1)"><option value="All">All Periods</option></select>
+          </div>
+        </div>
+        <div id="records-table-wrap" class="table-scroll"></div>
+        <div id="records-pagination" class="pagination-bar"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ADMIN VIEW 3: ML ETA STUDIO ==================== -->
+    <section id="view-mlstudio" class="view">
+      <div class="section-head">
+        <div>
+          <h2>ML ETA &amp; Delivery Cost Studio</h2>
+          <p class="muted">Regression models trained automatically on your cleaned dataset (80/20 split, zero-leakage preprocessing pipeline).</p>
+        </div>
+      </div>
+
+      <div id="ml-summary-cards" class="kpi-grid-4"></div>
+
+      <div class="charts-grid-2">
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Model Comparison (Held-Out Test Split)</h3>
+            <span class="badge-green" id="ml-best-badge">Best Model</span>
+          </div>
+          <div id="ml-comparison-table" class="table-scroll"></div>
+          <div id="ml-cost-summary" class="cost-box"></div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Random Forest Feature Importance</h3>
+            <span class="muted small">Top ETA drivers</span>
+          </div>
+          <div id="chart-feat-imp" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="charts-grid-2">
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>Actual vs Predicted ETA</h3>
+            <span class="muted small">Ideal fit dashed diagonal</span>
+          </div>
+          <div id="chart-avp" class="chart-box"></div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-head">
+            <h3>What-If Dispatch Predictor</h3>
+            <span class="muted small">Uses all cleaned model features</span>
+          </div>
+          <form id="whatif-form" class="whatif-form" onsubmit="runWhatIf(event)"></form>
+          <div id="whatif-result" class="whatif-result"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Upload Dataset Modal -->
+  <div id="upload-modal" class="modal-backdrop" onclick="closeUploadModal(event)">
+    <div class="modal-sheet modal-sm" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <h3>Upload Sample or Custom CSV Dataset</h3>
+          <p class="muted small">Uploaded files are automatically standardized, cleaned, and connected to every Admin view and Customer storefront ETA.</p>
+        </div>
+        <button class="icon-close" onclick="closeUploadModal()">&times;</button>
+      </div>
+      <div class="upload-body">
+        <label class="dropzone" id="dropzone">
+          <input type="file" id="csv-file-input" accept=".csv" onchange="handleFileSelected(this)" />
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#FF5A1F" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <strong id="selected-file-name">Click to choose a CSV file or drag &amp; drop here</strong>
+          <span class="muted small">Supports sample_data.csv or any food delivery CSV (aliases like distance, prep_time, delivery_time, cost supported)</span>
+        </label>
+        <div class="upload-options">
+          <label class="check-row"><input type="checkbox" id="up-dups" checked /><span>Remove duplicate rows</span></label>
+          <label class="check-row"><input type="checkbox" id="up-cat" checked /><span>Impute missing categories</span></label>
+          <div class="control-row">
+            <label>
+              <span>Numeric imputation</span>
+              <select id="up-num">
+                <option value="median" selected>Median</option>
+                <option value="mean">Mean</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+            <label>
+              <span>Outliers (IQR)</span>
+              <select id="up-out">
+                <option value="winsorize" selected>Cap (Winsorize)</option>
+                <option value="remove">Remove</option>
+                <option value="keep">Keep all</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <a class="btn-secondary" href="/api/download/sample">Download sample_data.csv</a>
+          <button class="btn-primary" id="btn-upload-submit" onclick="uploadSelectedFile()">Upload &amp; Clean Dataset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/shared.js?v=3"></script>
+  <script src="/static/admin.js?v=3"></script>
+</body>
+</html>
+
